@@ -1,0 +1,15 @@
+# MLflow (community-charts/mlflow). Те саме, що helm/values-mlflow.yaml з теми 6,
+# але тепер його ставить ArgoCD (слайд 37: Application для apps/mlflow).
+# Чарт ставить readOnlyRootFilesystem: true, тому sqlite і артефакти - в emptyDir.
+# Для демо досить: дані живуть, поки живе под.
+backendStore:
+  defaultSqlitePath: /mlflow/data/mlflow.db
+artifactRoot:
+  proxiedArtifactStorage: true
+  defaultArtifactsDestination: /mlflow/data/artifacts
+extraVolumes:
+  - name: data
+    emptyDir: {}
+extraVolumeMounts:
+  - name: data
+    mountPath: /mlflow/data

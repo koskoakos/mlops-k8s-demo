@@ -1,0 +1,7 @@
+# helm install iris ./ml-service -n ml-helm --create-namespace -f values-iris.yaml
+image:
+  repository: iris-api
+  tag: v1
+env:
+  MODEL_VERSION: v1
+  MODEL_LOAD_DELAY_SECONDS: "5"

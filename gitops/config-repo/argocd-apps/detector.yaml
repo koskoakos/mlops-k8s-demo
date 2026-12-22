@@ -1,0 +1,33 @@
+# Helm: локальний чарт з цього ж репо + values для детектора.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: detector
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"     # після платформи (CRD Rollout і PodMonitor)
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:YOUR_GH_USER/mlops-gitops-config.git
+    targetRevision: main
+    path: charts/ml-service
+    helm:
+      releaseName: detector
+      valueFiles:
+        - ../../apps/detector/values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: detector
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true  # якщо CRD Rollout ще не встиг з'явитися

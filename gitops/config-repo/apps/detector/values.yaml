@@ -1,0 +1,40 @@
+# Детектор (SSD-MobileNet ONNX) у GitOps-демо.
+# ArgoCD рендерить charts/ml-service з цими values. Будь-яка зміна тут + git push = новий canary.
+
+# ▼▼▼ Те, що змінюємо наживо на занятті ▼▼▼
+image:
+  repository: onnx-detector     # CI замінить на ghcr.io/<owner>/onnx-detector
+  tag: v1                        # CI замінить на <VERSION>-<sha>
+  pullPolicy: IfNotPresent
+env:
+  MODEL_VERSION: v1              # мітка model_version у метриках і на графіках Grafana
+  LATENCY_MS: "0"                # «погана зміна»: постав "800" -> p95 стрибне, canary абортиться сам
+  LATENCY_JITTER_MS: "30"        # випадкова добавка 0..N мс, щоб графік виглядав живим
+  SCORE_THRESHOLD: "0.5"
+  MAX_SIDE: "640"
+  ORT_THREADS: "1"
+# ▲▲▲
+
+fullnameOverride: detector       # Rollout/Service називаються просто detector
+
+replicaCount: 4                  # 4 поди: canary 25% = 1 под, 50% = 2 поди
+autoscaling:
+  enabled: false                 # HPA вимкнено, щоб кроки canary були передбачувані
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+
+metrics:
+  podMonitor:
+    enabled: true
+
+rollout:
+  enabled: true
+  analysis:
+    enabled: true
+    p95ThresholdSeconds: 0.4

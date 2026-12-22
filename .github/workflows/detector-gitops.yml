@@ -1,0 +1,112 @@
+# CI для GitOps-демо (тема 7). CI НЕ ходить у кластер - він лише:
+#   1) збирає образ детектора і пушить у GHCR;
+#   2) робить smoke-тест образу;
+#   3) комітить новий тег образу в GitOps-репо (apps/detector/values.yaml).
+# Далі ArgoCD сам побачить коміт і синхронізує кластер (pull, а не push).
+#
+# Налаштування в цьому (кодовому) репо:
+#   Settings -> Secrets and variables -> Actions
+#     Variables: CONFIG_REPO = <owner>/mlops-gitops-config
+#     Secrets:   CONFIG_REPO_DEPLOY_KEY = приватний ключ, чия публічна частина додана
+#                в GitOps-репо як Deploy key з "Allow write access"
+#   Пакет ghcr.io/<owner>/onnx-detector після першого пушу зробіть Public
+#   (Packages -> onnx-detector -> Package settings), щоб kind тягнув його без секрету.
+name: detector-gitops
+
+on:
+  push:
+    branches: [main]
+    paths: ["app-detector/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: detector-gitops
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: onnx-detector
+  # arm64 - якщо kind крутиться на Mac з Apple Silicon. Лише amd64 збирається вдвічі швидше.
+  PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: meta
+        name: Image name and tag
+        run: |
+          VERSION=$(tr -d '[:space:]' < app-detector/VERSION)
+          OWNER=$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')
+          echo "version=${VERSION}"                        >> "$GITHUB_OUTPUT"
+          echo "tag=${VERSION}-${GITHUB_SHA::7}"           >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${OWNER}/${IMAGE_NAME}"      >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: app-detector
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test (модель вантажиться, /detect/sample відповідає)
+        run: |
+          IMG=${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+          docker run -d --name smoke -p 8000:8000 -e MODEL_VERSION=ci "$IMG"
+          for i in $(seq 1 30); do curl -fs localhost:8000/readyz && break; sleep 2; done
+          curl -fs localhost:8000/detect/sample | tee /dev/stderr | grep -q '"model_version":"ci"'
+          curl -fs localhost:8000/metrics | grep -q detector_request_duration_seconds_count
+          docker rm -f smoke
+
+  bump-config:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.CONFIG_REPO }}
+          ssh-key: ${{ secrets.CONFIG_REPO_DEPLOY_KEY }}
+          ref: main
+
+      - name: Bump image tag in apps/detector/values.yaml
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          # yq (mikefarah v4) є на ubuntu-latest і зберігає коментарі
+          yq -i '.image.repository = strenv(IMAGE) | .image.tag = strenv(TAG) | .env.MODEL_VERSION = strenv(VERSION)' \
+            apps/detector/values.yaml
+          git diff
+          git config user.name  "detector-ci[bot]"
+          git config user.email "detector-ci@users.noreply.github.com"
+          git commit -am "detector: ${TAG}" \
+            -m "Image ${IMAGE}:${TAG} built from ${GITHUB_REPOSITORY}@${GITHUB_SHA}" \
+            -m "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          git push origin HEAD:main

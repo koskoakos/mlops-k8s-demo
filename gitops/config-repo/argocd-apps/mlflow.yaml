@@ -1,0 +1,36 @@
+# Helm-чарт із зовнішнього репозиторію + values з нашого Git (multiple sources).
+# Це той самий сценарій, що на слайді 37, лише values лежать у apps/mlflow.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mlflow
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://community-charts.github.io/helm-charts
+      chart: mlflow
+      targetRevision: 1.11.7
+      helm:
+        releaseName: mlflow
+        valueFiles:
+          - $values/apps/mlflow/values.yaml
+    - repoURL: git@github.com:YOUR_GH_USER/mlops-gitops-config.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mlflow
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
+    syncOptions:
+      - CreateNamespace=true

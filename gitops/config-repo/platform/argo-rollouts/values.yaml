@@ -1,0 +1,7 @@
+dashboard:
+  enabled: true                    # UI: kubectl -n argo-rollouts port-forward svc/argo-rollouts-dashboard 3100:3100
+controller:
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true                # rollout_info, analysis_run_* -> панель «Фаза rollout» у Grafana

@@ -1,0 +1,25 @@
+{{- if and .Values.rollout.enabled .Values.rollout.analysis.enabled }}
+{{- $a := .Values.rollout.analysis }}
+# p95 затримки лише canary-подів (за міткою rollouts_pod_template_hash, яку додає PodMonitor).
+# Немає даних ще (NaN/порожньо) - вважаємо успіхом, щоб не абортити на старті.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ include "ml-service.fullname" . }}-latency
+  labels:
+    {{- include "ml-service.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: p95-latency
+      interval: {{ $a.interval }}
+      initialDelay: {{ $a.initialDelay }}
+      failureLimit: {{ $a.failureLimit }}
+      successCondition: "len(result) == 0 || isNaN(result[0]) || result[0] < {{ $a.p95ThresholdSeconds }}"
+      provider:
+        prometheus:
+          address: {{ $a.prometheusAddress }}
+          query: >-
+            histogram_quantile(0.95, sum by (le) (rate({{ $a.metricName }}_bucket{namespace="{{ .Release.Namespace }}", rollouts_pod_template_hash="{{ "{{args.canary-hash}}" }}"}[1m])))
+{{- end }}

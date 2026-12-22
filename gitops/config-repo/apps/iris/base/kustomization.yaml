@@ -1,0 +1,11 @@
+# Копія k8s/base з репо коду (тема 6), без namespace і HPA:
+# - namespace задає overlay;
+# - HPA прибрано, бо ArgoCD selfHeal і HPA сперечаються за spec.replicas
+#   (у проді: ignoreDifferences на /spec/replicas у Application).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml

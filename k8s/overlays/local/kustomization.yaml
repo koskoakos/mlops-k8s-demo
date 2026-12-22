@@ -1,0 +1,9 @@
+# kind: образ завантажується в кластер через `kind load docker-image`
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: iris-api
+    newName: iris-api
+    newTag: v1

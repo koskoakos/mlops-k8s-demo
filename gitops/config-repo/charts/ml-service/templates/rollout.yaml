@@ -1,0 +1,42 @@
+{{- if .Values.rollout.enabled }}
+# Argo Rollouts: той самий pod template, що й у Deployment, але оновлення - canary з кроками.
+# Зміна будь-чого в template (образ, env, ресурси) запускає новий canary.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: {{ include "ml-service.fullname" . }}
+  labels:
+    {{- include "ml-service.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  {{- with .Values.rollout.rollbackWindowRevisions }}
+  # повернення на одну з останніх N ревізій (git revert) - одразу, без кроків canary і аналізу
+  rollbackWindow:
+    revisions: {{ . }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "ml-service.selectorLabels" . | nindent 6 }}
+  template:
+    {{- include "ml-service.podTemplate" . | nindent 4 }}
+  strategy:
+    canary:
+      maxSurge: 1
+      maxUnavailable: 0
+      {{- if .Values.rollout.analysis.enabled }}
+      # Фоновий аналіз: працює весь час canary. Провал -> автоматичний аборт, stable лишається
+      analysis:
+        templates:
+          - templateName: {{ include "ml-service.fullname" . }}-latency
+        startingStep: {{ .Values.rollout.analysis.startingStep }}
+        args:
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+      {{- end }}
+      steps:
+        {{- toYaml .Values.rollout.steps | nindent 8 }}
+{{- end }}

@@ -1,0 +1,5 @@
+{{ .Chart.Name }} розгорнуто як реліз {{ .Release.Name }} (образ {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}).
+
+Доступ локально:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ml-service.fullname" . }} 8080:{{ .Values.service.port }}
+  curl -s localhost:8080/

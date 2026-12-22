@@ -1,0 +1,47 @@
+# Легка конфігурація для kind: Prometheus + Grafana + kube-state-metrics.
+alertmanager:
+  enabled: false
+nodeExporter:
+  enabled: false
+# у kind ці компоненти недоступні для scrape -> лише червоні таргети, вимикаємо
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 10s            # графіки реагують за секунди
+    evaluationInterval: 10s
+    retention: 1d
+    # підхоплювати PodMonitor/ServiceMonitor з будь-яких namespace без мітки release
+    podMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 100m, memory: 400Mi}
+
+grafana:
+  adminPassword: admin             # тільки для демо
+  testFramework:
+    enabled: false
+  defaultDashboardsEnabled: false  # десятки дашбордів кластера не потрібні, лишаємо свій
+  grafana.ini:
+    dashboards:
+      default_home_dashboard_path: /tmp/dashboards/detector-gitops.json
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+
+# 30+ стандартних PrometheusRule для демо не потрібні
+defaultRules:
+  create: false
+# Admission webhooks оператора створюють hook-Job'и і сертифікати, з якими ArgoCD
+# любить показувати OutOfSync. Для навчального кластера вимикаємо.
+prometheusOperator:
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: iris-config
+data:
+  MODEL_VERSION: "v1"
+  MODEL_LOAD_DELAY_SECONDS: "5"

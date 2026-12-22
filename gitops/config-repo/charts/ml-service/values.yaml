@@ -1,0 +1,82 @@
+# Значення за замовчуванням. Конкретний сервіс перевизначає їх у apps/<сервіс>/values.yaml
+
+fullnameOverride: ""    # напр. "detector" -> імена ресурсів без суфікса -ml-service
+
+replicaCount: 2
+
+image:
+  repository: iris-api
+  tag: ""               # порожньо -> береться appVersion з Chart.yaml
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []    # напр. [{name: ghcr-pull}], якщо пакет у GHCR приватний
+
+containerPort: 8000
+
+# Змінні середовища сервісу.
+# Deployment: через ConfigMap (+ анотація checksum/config -> rollout при зміні).
+# Rollout: прямо в pod template, щоб canary і stable поди мали різні значення
+#          (спільний ConfigMap «протік» би в stable поди при їх рестарті).
+env:
+  MODEL_VERSION: v1
+
+probes:
+  startupPath: /healthz
+  livenessPath: /healthz
+  readinessPath: /readyz
+  startupFailureThreshold: 30   # 30 x 2s = до 60 с на завантаження моделі
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 50
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/path: /metrics
+
+# Prometheus Operator (kube-prometheus-stack) не читає анотації prometheus.io/*,
+# йому потрібен PodMonitor.
+metrics:
+  podMonitor:
+    enabled: false
+    interval: 10s
+    path: /metrics
+
+# Argo Rollouts замість Deployment (потрібен встановлений контролер Argo Rollouts)
+rollout:
+  enabled: false
+  rollbackWindowRevisions: 3      # git revert на недавню ревізію = миттєвий відкат
+  # Без traffic router (Istio/NGINX) вага = частка подів: 25% від 4 реплік = 1 canary-под
+  steps:
+    - setWeight: 25
+    - pause: {duration: 90s}
+    - setWeight: 50
+    - pause: {duration: 60s}
+  analysis:
+    enabled: false
+    startingStep: 1               # аналіз починається після першого setWeight
+    prometheusAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+    metricName: detector_request_duration_seconds
+    p95ThresholdSeconds: 0.4      # p95 canary вище порогу -> аборт і повернення на stable
+    interval: 20s
+    initialDelay: 30s
+    failureLimit: 1               # 2 невдалі виміри поспіль = Failed

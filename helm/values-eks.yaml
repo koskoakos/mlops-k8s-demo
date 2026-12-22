@@ -1,0 +1,9 @@
+# Додається поверх values-<модель>.yaml для EKS:
+# helm upgrade --install iris ./ml-service -n ml-helm -f values-iris.yaml -f values-eks.yaml \
+#   --set image.repository=<ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/iris-api
+service:
+  type: LoadBalancer
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+    service.beta.kubernetes.io/aws-load-balancer-internal: "true"

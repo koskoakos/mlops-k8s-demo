@@ -1,0 +1,47 @@
+# Значення за замовчуванням. Конкретна модель перевизначає їх у values-<модель>.yaml
+
+replicaCount: 2
+
+image:
+  repository: iris-api
+  tag: ""               # порожньо -> береться appVersion з Chart.yaml
+  pullPolicy: IfNotPresent
+
+containerPort: 8000
+
+# Змінні середовища моделі (потрапляють у ConfigMap)
+env:
+  MODEL_VERSION: v1
+
+probes:
+  startupPath: /healthz
+  livenessPath: /healthz
+  readinessPath: /readyz
+  startupFailureThreshold: 30   # 30 x 2s = до 60 с на завантаження моделі
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 50
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/path: /metrics

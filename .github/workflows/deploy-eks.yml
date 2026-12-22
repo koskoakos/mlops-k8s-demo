@@ -1,0 +1,46 @@
+# Приклад CI/CD (зв'язок з темою 1): push у main -> образ у ECR -> rollout в EKS.
+# Потрібні: IAM-роль для GitHub OIDC (secret AWS_ROLE_ARN) з доступом до ECR і EKS.
+name: deploy-eks
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "k8s/**"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: eu-central-1
+  CLUSTER: mlops-demo
+  REPO_NAME: iris-api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push (tag = commit sha)
+        run: |
+          IMAGE=${{ steps.ecr.outputs.registry }}/${REPO_NAME}:${GITHUB_SHA::7}
+          docker build -t "$IMAGE" app/
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Deploy
+        run: |
+          aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER
+          cd k8s/overlays/eks
+          sed -i "s|newName: .*|newName: ${IMAGE%:*}|; s|newTag: .*|newTag: ${IMAGE##*:}|" kustomization.yaml
+          kubectl apply -k .
+          kubectl -n ml-serving rollout status deployment/iris-api --timeout=300s

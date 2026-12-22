@@ -1,0 +1,13 @@
+# Відповідь на питання зі слайда 35 теми 5:
+# сервіс доступний лише всередині VPC через internal NLB
+apiVersion: v1
+kind: Service
+metadata:
+  name: iris-api
+  namespace: ml-serving
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    service.beta.kubernetes.io/aws-load-balancer-internal: "true"     # in-tree controller
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internal     # AWS Load Balancer Controller
+spec:
+  type: LoadBalancer

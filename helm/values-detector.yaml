@@ -1,0 +1,28 @@
+# Детекція об'єктів: SSD-MobileNet v1 (ONNX) + onnxruntime на CPU
+# docker build -t onnx-detector:v1 app-detector/ && kind load docker-image onnx-detector:v1 --name mlops
+# helm install detector ./ml-service -n ml-helm -f values-detector.yaml
+image:
+  repository: onnx-detector
+  tag: v1
+env:
+  MODEL_VERSION: ssd-mobilenet-v1
+  SCORE_THRESHOLD: "0.5"
+  MAX_SIDE: "640"
+  ORT_THREADS: "1"        # 1 потік = 1 CPU на под, масштабуємось подами
+probes:
+  startupPath: /healthz
+  livenessPath: /healthz
+  readinessPath: /readyz
+  startupFailureThreshold: 30
+resources:
+  requests:
+    cpu: 500m             # інференс навантажує CPU - HPA спрацьовує наочно
+    memory: 384Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 60

@@ -1,0 +1,18 @@
+# App-of-apps. Зазвичай його створює Terraform (gitops/terraform, ресурс argocd_root).
+# Без Terraform: kubectl apply -n argocd -f bootstrap/root-app.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:YOUR_GH_USER/mlops-gitops-config.git
+    targetRevision: main
+    path: argocd-apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}

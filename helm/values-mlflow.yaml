@@ -1,0 +1,19 @@
+# MLflow з community-charts (замість Bitnami):
+#   helm repo add community-charts https://community-charts.github.io/helm-charts
+#   helm install mlflow community-charts/mlflow -n mlflow --create-namespace -f values-mlflow.yaml
+#   kubectl -n mlflow port-forward svc/mlflow 5001:80
+#
+# Чарт ставить readOnlyRootFilesystem: true і не має диска під sqlite,
+# тому даємо поду записуваний emptyDir у /mlflow/data. Для демо цього досить:
+# дані живуть, поки живе под.
+backendStore:
+  defaultSqlitePath: /mlflow/data/mlflow.db
+artifactRoot:
+  proxiedArtifactStorage: true
+  defaultArtifactsDestination: /mlflow/data/artifacts
+extraVolumes:
+  - name: data
+    emptyDir: {}
+extraVolumeMounts:
+  - name: data
+    mountPath: /mlflow/data

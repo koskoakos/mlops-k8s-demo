@@ -1,0 +1,25 @@
+# helm install mobilenet ./ml-service -n ml-helm -f values-mobilenet.yaml
+# Підправ repository/tag, порт і шляхи probes під свій mobilenet-сервіс.
+image:
+  repository: mobilenet-api
+  tag: v1
+containerPort: 8000
+env:
+  MODEL_VERSION: v1
+probes:
+  startupPath: /healthz
+  livenessPath: /healthz
+  readinessPath: /readyz
+  startupFailureThreshold: 60   # модель важча, даємо до 2 хв на старт
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 60
